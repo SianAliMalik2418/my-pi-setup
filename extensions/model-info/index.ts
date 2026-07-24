@@ -119,6 +119,29 @@ function getSessionUsage(ctx: ExtensionContext) {
   return totals;
 }
 
+function formatDuration(seconds: number) {
+  if (seconds <= 0) return "now";
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+}
+
+function formatCodexLimit(limit: CodexLimitInfo) {
+  if (limit.usedPercent === null) return "Codex usage limit is unavailable.";
+
+  const left = Math.max(0, 100 - limit.usedPercent);
+  const plan = limit.planType ? `${limit.planType} plan · ` : "";
+  const reset = limit.resetsAt
+    ? ` · resets in ${formatDuration(limit.resetsAt - Date.now() / 1000)}`
+    : "";
+
+  return `Codex usage: ${plan}${Math.round(left)}% left (${Math.round(limit.usedPercent)}% used)${reset}`;
+}
+
 function estimateContentTokens(characters: number) {
   return Math.ceil(characters / CHARS_PER_ESTIMATED_TOKEN);
 }
@@ -201,6 +224,31 @@ export default function modelInfo(pi: ExtensionAPI) {
 
   pi.events.on(REFRESH_CHANNEL, () => {
     if (currentContext) refresh(currentContext);
+  });
+
+  pi.registerCommand("usage", {
+    description: "Show Codex account usage limit",
+    handler: async (_args, ctx) => {
+      try {
+        const limit = await fetchCodexLimit();
+        if (!limit) {
+          ctx.ui.notify("Codex usage limit is unavailable.", "warning");
+          return;
+        }
+
+        state = {
+          ...state,
+          codexLimitUsedPercent: limit.usedPercent,
+          codexLimitResetsAt: limit.resetsAt,
+          codexPlanType: limit.planType,
+        };
+        publish();
+        ctx.ui.notify(formatCodexLimit(limit), "info");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        ctx.ui.notify(`Failed to fetch Codex usage: ${message}`, "warning");
+      }
+    },
   });
 
   pi.on("session_start", (_event, ctx) => {
