@@ -10,6 +10,11 @@ export interface ModelInfoState {
   contextTokens: number | null;
   contextWindow: number;
   contextPercent: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  totalTokens: number;
   cost: number;
   tokensPerSecond: number | null;
   generating: boolean;
@@ -37,6 +42,11 @@ export function emptyModelInfoState(): ModelInfoState {
     contextTokens: null,
     contextWindow: 0,
     contextPercent: null,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
     cost: 0,
     tokensPerSecond: null,
     generating: false,
@@ -71,6 +81,11 @@ export function isModelInfoState(value: unknown): value is ModelInfoState {
     isNullableNumber(value.contextTokens) &&
     typeof value.contextWindow === "number" &&
     isNullableNumber(value.contextPercent) &&
+    typeof value.inputTokens === "number" &&
+    typeof value.outputTokens === "number" &&
+    typeof value.cacheReadTokens === "number" &&
+    typeof value.cacheWriteTokens === "number" &&
+    typeof value.totalTokens === "number" &&
     typeof value.cost === "number" &&
     isNullableNumber(value.tokensPerSecond) &&
     typeof value.generating === "boolean"

@@ -1,3 +1,4 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -11,16 +12,48 @@ import {
 const CHARS_PER_ESTIMATED_TOKEN = 4;
 const LIVE_UPDATE_INTERVAL_MS = 200;
 
-function getSessionCost(ctx: ExtensionContext) {
-  let cost = 0;
+function createUsageTotals() {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    cost: 0,
+  };
+}
+
+function addUsage(
+  totals: ReturnType<typeof createUsageTotals>,
+  usage: Usage | undefined,
+) {
+  if (!usage) return;
+
+  totals.inputTokens += usage.input;
+  totals.outputTokens += usage.output;
+  totals.cacheReadTokens += usage.cacheRead;
+  totals.cacheWriteTokens += usage.cacheWrite;
+  totals.totalTokens += usage.totalTokens;
+  totals.cost += usage.cost.total;
+}
+
+function getSessionUsage(ctx: ExtensionContext) {
+  const totals = createUsageTotals();
 
   for (const entry of ctx.sessionManager.getBranch()) {
-    if (entry.type === "message" && entry.message.role === "assistant") {
-      cost += entry.message.usage.cost.total;
+    if (entry.type === "message") {
+      if (entry.message.role === "assistant")
+        addUsage(totals, entry.message.usage);
+      if (entry.message.role === "toolResult")
+        addUsage(totals, entry.message.usage);
+    }
+
+    if (entry.type === "compaction" || entry.type === "branch_summary") {
+      addUsage(totals, entry.usage);
     }
   }
 
-  return cost;
+  return totals;
 }
 
 function estimateContentTokens(characters: number) {
@@ -46,6 +79,7 @@ export default function modelInfo(pi: ExtensionAPI) {
     currentContext = ctx;
     const model = ctx.model;
     const usage = ctx.getContextUsage();
+    const sessionUsage = getSessionUsage(ctx);
 
     state = {
       ...state,
@@ -56,7 +90,7 @@ export default function modelInfo(pi: ExtensionAPI) {
       contextTokens: usage?.tokens ?? null,
       contextWindow: usage?.contextWindow ?? model?.contextWindow ?? 0,
       contextPercent: usage?.percent ?? null,
-      cost: getSessionCost(ctx),
+      ...sessionUsage,
     };
     publish();
   }
