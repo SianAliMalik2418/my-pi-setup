@@ -15,6 +15,9 @@ export interface ModelInfoState {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   totalTokens: number;
+  codexLimitUsedPercent: number | null;
+  codexLimitResetsAt: number | null;
+  codexPlanType: string | null;
   cost: number;
   tokensPerSecond: number | null;
   generating: boolean;
@@ -47,6 +50,9 @@ export function emptyModelInfoState(): ModelInfoState {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     totalTokens: 0,
+    codexLimitUsedPercent: null,
+    codexLimitResetsAt: null,
+    codexPlanType: null,
     cost: 0,
     tokensPerSecond: null,
     generating: false,
@@ -86,6 +92,9 @@ export function isModelInfoState(value: unknown): value is ModelInfoState {
     typeof value.cacheReadTokens === "number" &&
     typeof value.cacheWriteTokens === "number" &&
     typeof value.totalTokens === "number" &&
+    isNullableNumber(value.codexLimitUsedPercent) &&
+    isNullableNumber(value.codexLimitResetsAt) &&
+    (value.codexPlanType === null || typeof value.codexPlanType === "string") &&
     typeof value.cost === "number" &&
     isNullableNumber(value.tokensPerSecond) &&
     typeof value.generating === "boolean"

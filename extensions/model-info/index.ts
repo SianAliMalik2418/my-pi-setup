@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
@@ -11,6 +14,66 @@ import {
 
 const CHARS_PER_ESTIMATED_TOKEN = 4;
 const LIVE_UPDATE_INTERVAL_MS = 200;
+const CODEX_USAGE_REFRESH_MS = 5 * 60 * 1000;
+
+interface CodexLimitInfo {
+  usedPercent: number | null;
+  resetsAt: number | null;
+  planType: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function numberValue(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+async function readCodexAuth() {
+  const text = await readFile(join(homedir(), ".codex", "auth.json"), "utf8");
+  const auth = JSON.parse(text) as unknown;
+  if (!isRecord(auth) || !isRecord(auth.tokens)) return null;
+
+  const accessToken = auth.tokens.access_token;
+  const accountId = auth.tokens.account_id;
+  if (typeof accessToken !== "string" || typeof accountId !== "string") {
+    return null;
+  }
+
+  return { accessToken, accountId };
+}
+
+async function fetchCodexLimit(): Promise<CodexLimitInfo | null> {
+  const auth = await readCodexAuth();
+  if (!auth) return null;
+
+  const response = await fetch("https://chatgpt.com/backend-api/wham/usage", {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "chatgpt-account-id": auth.accountId,
+      "User-Agent": "pi",
+      originator: "pi",
+    },
+  });
+  if (!response.ok) return null;
+
+  const body = (await response.json()) as unknown;
+  if (!isRecord(body)) return null;
+
+  const rateLimit = body.rate_limit;
+  const primaryWindow = isRecord(rateLimit)
+    ? rateLimit.primary_window
+    : undefined;
+  const window = isRecord(primaryWindow) ? primaryWindow : undefined;
+  const planType = typeof body.plan_type === "string" ? body.plan_type : null;
+
+  return {
+    usedPercent: numberValue(window?.used_percent),
+    resetsAt: numberValue(window?.reset_at),
+    planType,
+  };
+}
 
 function createUsageTotals() {
   return {
@@ -72,8 +135,39 @@ export default function modelInfo(pi: ExtensionAPI) {
   let runContentStreamMs = 0;
   let lastLiveUpdate = 0;
   let currentContext: ExtensionContext | undefined;
+  let codexRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let codexRefreshInFlight = false;
 
   const publish = () => pi.events.emit(MODEL_INFO_CHANNEL, { ...state });
+
+  async function refreshCodexLimit() {
+    if (codexRefreshInFlight) return;
+    codexRefreshInFlight = true;
+    try {
+      const limit = await fetchCodexLimit();
+      if (limit) {
+        state = {
+          ...state,
+          codexLimitUsedPercent: limit.usedPercent,
+          codexLimitResetsAt: limit.resetsAt,
+          codexPlanType: limit.planType,
+        };
+        publish();
+      }
+    } catch {
+      // Keep the last known value when Codex auth/network is unavailable.
+    } finally {
+      codexRefreshInFlight = false;
+    }
+  }
+
+  function scheduleCodexRefresh() {
+    if (codexRefreshTimer) clearTimeout(codexRefreshTimer);
+    codexRefreshTimer = setTimeout(() => {
+      void refreshCodexLimit();
+      scheduleCodexRefresh();
+    }, CODEX_USAGE_REFRESH_MS);
+  }
 
   function refresh(ctx: ExtensionContext) {
     currentContext = ctx;
@@ -115,6 +209,8 @@ export default function modelInfo(pi: ExtensionAPI) {
     runContentStreamMs = 0;
     state = { ...state, tokensPerSecond: null, generating: false };
     refresh(ctx);
+    void refreshCodexLimit();
+    scheduleCodexRefresh();
   });
 
   pi.on("model_select", (event, ctx) => {
@@ -239,5 +335,7 @@ export default function modelInfo(pi: ExtensionAPI) {
 
   pi.on("session_shutdown", () => {
     currentContext = undefined;
+    if (codexRefreshTimer) clearTimeout(codexRefreshTimer);
+    codexRefreshTimer = undefined;
   });
 }

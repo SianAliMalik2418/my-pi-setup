@@ -137,6 +137,30 @@ function formatTokens(tokens: number) {
   return `${(tokens / 1_000_000).toFixed(1)}m`;
 }
 
+function formatDuration(seconds: number) {
+  if (seconds <= 0) return "now";
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+}
+
+function formatCodexLimit(modelInfo: ReturnType<typeof emptyModelInfoState>) {
+  const used = modelInfo.codexLimitUsedPercent;
+  if (used === null) return "Codex limit ?";
+
+  const left = Math.max(0, 100 - used);
+  const plan = modelInfo.codexPlanType ? `${modelInfo.codexPlanType} ` : "";
+  const reset = modelInfo.codexLimitResetsAt
+    ? ` · reset ${formatDuration(modelInfo.codexLimitResetsAt - Date.now() / 1000)}`
+    : "";
+
+  return `Codex ${plan}${Math.round(left)}% left (${Math.round(used)}% used)${reset}`;
+}
+
 function formatDirectory(cwd: string) {
   const home = homedir();
   if (cwd === home) return "~";
@@ -257,8 +281,7 @@ export default function uiCustomization(pi: ExtensionAPI) {
             modelInfo.tokensPerSecond === null
               ? "— tok/s"
               : `${Math.round(modelInfo.tokensPerSecond)} tok/s`;
-          const modelUsage = `↑${formatTokens(modelInfo.inputTokens)} ↓${formatTokens(modelInfo.outputTokens)} R${formatTokens(modelInfo.cacheReadTokens)} W${formatTokens(modelInfo.cacheWriteTokens)}`;
-          const usage = `${contextPercent}%/${contextWindow} · ${modelUsage} · $${modelInfo.cost.toFixed(2)} · ${tps}`;
+          const usage = `${contextPercent}%/${contextWindow} · ${formatCodexLimit(modelInfo)} · $${modelInfo.cost.toFixed(2)} · ${tps}`;
           const model = modelInfo.provider
             ? `${modelInfo.provider}/${modelInfo.modelId} · ${modelInfo.thinking}`
             : modelInfo.modelId;
