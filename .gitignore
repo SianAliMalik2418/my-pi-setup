@@ -16,6 +16,8 @@ models-store.json
 .env
 .env.*
 !.env.example
+cloudflare-admin.json
+cloudflare-setup.sh
 *.pem
 *.key
 
