@@ -12,3 +12,5 @@ When working in svelte(kit):
 In general:
 
 - when asking questions, ask them one at a time
+- when official tooling/generators fail, do not silently switch to a manual workaround. Stop, explain exactly what failed, show the error, and ask before continuing with any fallback approach.
+- when the user asks to add something to memory, update the global Pi memory/instructions for future agents and push the Pi setup changes to GitHub when possible.
