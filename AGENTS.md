@@ -14,3 +14,4 @@ In general:
 - when asking questions, ask them one at a time
 - when official tooling/generators fail, do not silently switch to a manual workaround. Stop, explain exactly what failed, show the error, and ask before continuing with any fallback approach.
 - when the user asks to add something to memory, update the global Pi memory/instructions for future agents and push the Pi setup changes to GitHub when possible.
+- when showing shell commands that create or write files (for example `cat > path <<'EOF'`), avoid dumping several commands in one undifferentiated code block. Split them into separate labeled sections and put a short label above each block, such as `Writing src/routes/api.auth.login.ts`, `Writing src/routes/api.auth.logout.ts`, or `Running migration`.
